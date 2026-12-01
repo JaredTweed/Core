@@ -143,6 +143,13 @@ namespace Resgrid.Web.ServicesCore
 				services.AddHttpClient("ByPassSSLHttpClient");
 			}
 
+			services.AddHttpClient<Resgrid.Web.Services.ApplicationCore.Ng911.LostLocationClient>(client =>
+			{
+				client.Timeout = TimeSpan.FromSeconds(10);
+				client.MaxResponseContentBufferSize = 262144;
+			}).ConfigurePrimaryHttpMessageHandler(
+				Resgrid.Web.Services.ApplicationCore.Ng911.LostLocationClient.CreateHandler);
+
 			services.AddScoped<IUserStore<Model.Identity.IdentityUser>, IdentityUserStore>();
 			services.AddScoped<IRoleStore<Model.Identity.IdentityRole>, IdentityRoleStore>();
 			services.AddScoped<IUserClaimsPrincipalFactory<Model.Identity.IdentityUser>, ClaimsPrincipalFactory<Model.Identity.IdentityUser, Model.Identity.IdentityRole>>();
