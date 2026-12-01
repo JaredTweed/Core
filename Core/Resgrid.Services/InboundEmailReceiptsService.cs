@@ -111,6 +111,20 @@ namespace Resgrid.Services
 			return scope + "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(idempotencyKey)));
 		}
 
+		public Task<bool> ConsumeEidoReferenceAsync(int departmentId, string requesterIncidentKey, CancellationToken cancellationToken)
+		{
+			var kind = InboundEmailKinds.ApiEidoDereference;
+			return _inboundEmailReceiptsRepository.TryInsertAsync(new InboundEmailReceipt
+			{
+				InboundEmailReceiptId = Guid.NewGuid().ToString(),
+				ProviderMessageId = ApiRequestKey(kind, departmentId, requesterIncidentKey),
+				Kind = (int)kind,
+				State = (int)InboundEmailReceiptStates.Completed,
+				Deliveries = 1,
+				ReceivedOn = Now()
+			}, cancellationToken);
+		}
+
 		public async Task MarkSavedAsync(InboundEmailReceiptClaim claim, int entityId, InboundEmailPendingSteps pendingSteps)
 		{
 			if (claim == null || !claim.IsTracked || entityId <= 0)

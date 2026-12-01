@@ -260,6 +260,21 @@ namespace Resgrid.Tests.Repositories
 		}
 
 		[Test]
+		public async Task Concurrent_dereferences_record_one_lifetime_receipt()
+		{
+			var repository = Repository();
+			var clock = TimeProvider.System;
+			var service = new Resgrid.Services.InboundEmailReceiptsService(repository, clock);
+
+			var attempts = await Task.WhenAll(Enumerable.Range(0, 8)
+				.Select(_ => service.ConsumeEidoReferenceAsync(17, "test-requester-incident-key", default)));
+			attempts.Count(result => result).Should().Be(1);
+
+			await repository.PurgeReceivedBeforeAsync(clock.GetUtcNow().UtcDateTime.AddDays(8));
+			(await service.ConsumeEidoReferenceAsync(17, "test-requester-incident-key", default)).Should().BeFalse();
+		}
+
+		[Test]
 		public async Task Receipts_received_before_the_cutoff_are_purged()
 		{
 			var old = await ClaimedAsync("pm-old", Base.AddDays(-8));

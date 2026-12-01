@@ -72,14 +72,17 @@ namespace Resgrid.Web.Services.Controllers.v4
 		[DepartmentApiKeyScope(DepartmentApiKeyScopes.CallsRead)]
 		public Task<IActionResult> ExportEido(int callId) => ReadEidoAsync(callId);
 
-		private async Task<IActionResult> ReadEidoAsync(int callId)
+		private async Task<IActionResult> ReadEidoAsync(int callId, bool negotiate = true, bool setResponseHeaders = true)
 		{
 			if (!CanUseEido())
 				return NotFound();
 
-			Response.Headers.CacheControl = "no-store";
-			Response.Headers.Vary = HeaderNames.Accept;
-			if (!AcceptsEido())
+			if (setResponseHeaders)
+			{
+				Response.Headers.CacheControl = "no-store";
+				Response.Headers.Vary = HeaderNames.Accept;
+			}
+			if (negotiate && !AcceptsEido())
 				return StatusCode(StatusCodes.Status406NotAcceptable);
 
 			var call = await _callsService.GetCallByIdAsync(callId);
@@ -122,10 +125,12 @@ namespace Resgrid.Web.Services.Controllers.v4
 
 		private bool AcceptsEido()
 		{
-			if (!Request.Headers.TryGetValue(HeaderNames.Accept, out var header))
-				return true;
+			return !Request.Headers.TryGetValue(HeaderNames.Accept, out var header) || AcceptsEido(header.ToArray());
+		}
 
-			if (!MediaTypeHeaderValue.TryParseStrictList(header.ToArray(), out var offers))
+		private static bool AcceptsEido(IList<string> header)
+		{
+			if (!MediaTypeHeaderValue.TryParseStrictList(header, out var offers))
 				return false;
 
 			return offers.Any(offer =>

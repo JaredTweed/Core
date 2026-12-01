@@ -908,6 +908,9 @@ namespace Resgrid.Web.ServicesCore
 				.SetIsOriginAllowed(CorsHelper.IsAllowedOrigin)
 				.AllowCredentials()); // allow credentials
 
+			if (Config.EidoConveyanceConfig.SubscriptionsEnabled)
+				app.UseWebSockets();
+
 			app.UseRouting();
 			app.UseStaticFiles();
 

@@ -134,8 +134,13 @@ namespace Resgrid.Repositories.DataRepository
 		{
 			return ExecuteAsync(
 				$"DELETE FROM {Tbl(Table)} WHERE {Col("ReceivedOn")} < {P}Before " +
-				$"AND ({Col("Kind")} <> {P}EidoImport OR {Col("EntityId")} IS NULL)",
-				new { Before = DatabaseTimestamp(before), EidoImport = (int)InboundEmailKinds.ApiEidoImport },
+				$"AND ({Col("Kind")} <> {P}EidoImport OR {Col("EntityId")} IS NULL) AND {Col("Kind")} <> {P}Dereference",
+				new
+				{
+					Before = DatabaseTimestamp(before),
+					EidoImport = (int)InboundEmailKinds.ApiEidoImport,
+					Dereference = (int)InboundEmailKinds.ApiEidoDereference
+				},
 				cancellationToken);
 		}
 	}

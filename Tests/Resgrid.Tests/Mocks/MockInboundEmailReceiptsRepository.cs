@@ -116,7 +116,8 @@ namespace Resgrid.Tests.Mocks
 		}
 
 		public Task<int> PurgeReceivedBeforeAsync(DateTime before, CancellationToken cancellationToken = default)
-			=> Task.FromResult(_receipts.RemoveAll(r => r.ReceivedOn < before && (r.Kind != (int)InboundEmailKinds.ApiEidoImport || !r.EntityId.HasValue)));
+			=> Task.FromResult(_receipts.RemoveAll(r => r.ReceivedOn < before && r.Kind != (int)InboundEmailKinds.ApiEidoDereference &&
+				(r.Kind != (int)InboundEmailKinds.ApiEidoImport || !r.EntityId.HasValue)));
 
 		public Task<IEnumerable<InboundEmailReceipt>> GetAllAsync() => Task.FromResult<IEnumerable<InboundEmailReceipt>>(_receipts.Select(Copy).ToList());
 

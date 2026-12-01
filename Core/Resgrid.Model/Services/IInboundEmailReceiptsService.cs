@@ -20,6 +20,9 @@ namespace Resgrid.Model.Services
 		/// </summary>
 		Task<InboundEmailReceiptClaim> ClaimApiRequestAsync(InboundEmailKinds kind, int departmentId, string idempotencyKey, CancellationToken cancellationToken = default);
 
+		/// <summary>Records one successful EIDO dereference per incident and requester through an atomic insert.</summary>
+		Task<bool> ConsumeEidoReferenceAsync(int departmentId, string requesterIncidentKey, CancellationToken cancellationToken);
+
 		/// <summary>Records the call or message the delivery saved and the steps it still owes, before those steps run.</summary>
 		Task MarkSavedAsync(InboundEmailReceiptClaim claim, int entityId, InboundEmailPendingSteps pendingSteps);
 
