@@ -36,7 +36,7 @@ namespace Resgrid.Web.Services.Controllers.v4
 	[Route("api/v{VersionId:apiVersion}/[controller]")]
 	[ApiVersion("4.0")]
 	[ApiExplorerSettings(GroupName = "v4")]
-	public class CallsController : V4AuthenticatedApiControllerbaseSystemAuth
+	public partial class CallsController : V4AuthenticatedApiControllerbaseSystemAuth
 	{
 		#region Members and Constructors
 		private readonly ICallsService _callsService;
@@ -1127,7 +1127,11 @@ namespace Resgrid.Web.Services.Controllers.v4
 		[ProducesResponseType(StatusCodes.Status409Conflict)]
 		[Authorize(Policy = ResgridResources.Call_Create)]
 		[DepartmentApiKeyScope(DepartmentApiKeyScopes.CallsCreate)]
-		public async Task<ActionResult<SaveCallResult>> SaveCall([FromBody] NewCallInput newCallInput, CancellationToken cancellationToken)
+		public Task<ActionResult<SaveCallResult>> SaveCall([FromBody] NewCallInput newCallInput, CancellationToken cancellationToken)
+			=> SaveNewCallAsync(newCallInput, cancellationToken);
+
+		private async Task<ActionResult<SaveCallResult>> SaveNewCallAsync(NewCallInput newCallInput, CancellationToken cancellationToken,
+			string eidoImportKey = null)
 		{
 			var result = new SaveCallResult();
 
@@ -1183,6 +1187,7 @@ namespace Resgrid.Web.Services.Controllers.v4
 			// A pending call is saved for a dispatcher to send later: nobody is notified, and any scheduled
 			// time is ignored because the dispatcher decides when it goes out.
 			var isPending = newCallInput.IsPending == true;
+			var isEidoImport = eidoImportKey != null;
 
 			// Resolved before the policy check, so an id from another department cannot satisfy a linked-call requirement.
 			Call linkedCall = null;
@@ -1267,7 +1272,8 @@ namespace Resgrid.Web.Services.Controllers.v4
 				Priority = newCallInput.Priority,
 				Name = newCallInput.Name,
 				NatureOfCall = newCallInput.Nature,
-				State = isPending ? (int)CallStates.Pending : (int)CallStates.Active
+				State = isPending ? (int)CallStates.Pending : (int)CallStates.Active,
+				CallSource = isEidoImport ? (int)CallSources.Eido : default
 			};
 
 			if (!string.IsNullOrWhiteSpace(newCallInput.ContactName))
@@ -1339,10 +1345,11 @@ namespace Resgrid.Web.Services.Controllers.v4
 
 			// Clients with no position send "," (or 0,0). Storing that as the location skipped the address and
 			// What3Words lookups below, so the call was saved unlocated and run cards could not rank anything.
-			if (GeoMath.ParseLatLonString(newCallInput.Geolocation) != null)
+			if (isEidoImport || GeoMath.ParseLatLonString(newCallInput.Geolocation) != null)
 				call.GeoLocationData = newCallInput.Geolocation;
 
-			if (GeoMath.ParseLatLonString(call.GeoLocationData) == null && !string.IsNullOrWhiteSpace(call.Address))
+			// EIDO locations already came from the sender. Keep their civic addresses inside Resgrid on import.
+			if (!isEidoImport && GeoMath.ParseLatLonString(call.GeoLocationData) == null && !string.IsNullOrWhiteSpace(call.Address))
 				call.GeoLocationData = await _geoLocationProvider.GetLatLonFromAddress(call.Address);
 
 			if (GeoMath.ParseLatLonString(call.GeoLocationData) == null && !string.IsNullOrWhiteSpace(call.W3W))
@@ -1509,8 +1516,12 @@ namespace Resgrid.Web.Services.Controllers.v4
 				call.Contacts = contactLinks;
 
 			// Claimed only now, once the request is known to be valid, so a rejected request leaves nothing for its retry to trip on.
-			var receipt = await _inboundEmailReceiptsService.ClaimApiRequestAsync(InboundEmailKinds.ApiCall, effectiveDepartmentId,
-				ResolveIdempotencyKey(Request, newCallInput.IdempotencyKey), cancellationToken);
+			var receipt = await _inboundEmailReceiptsService.ClaimApiRequestAsync(
+				isEidoImport ? InboundEmailKinds.ApiEidoImport : InboundEmailKinds.ApiCall, effectiveDepartmentId,
+				eidoImportKey ?? ResolveIdempotencyKey(Request, newCallInput.IdempotencyKey), cancellationToken);
+
+			if (isEidoImport && !receipt.IsTracked)
+				return StatusCode(StatusCodes.Status503ServiceUnavailable);
 
 			if (receipt.Outcome == InboundEmailClaimOutcomes.InProgress)
 				return StatusCode(StatusCodes.Status409Conflict);

@@ -265,7 +265,13 @@ namespace Resgrid.Tests.Repositories
 			var old = await ClaimedAsync("pm-old", Base.AddDays(-8));
 			var young = await ClaimedAsync("pm-young", Base.AddHours(-11));
 
-			(await Repository().PurgeReceivedBeforeAsync(Base.AddDays(-7))).Should().Be(1);
+			var repository = Repository();
+			var import = NewReceipt("eido-tracking-key", Base.AddDays(-8));
+			import.Kind = (int)InboundEmailKinds.ApiEidoImport;
+			(await repository.TryInsertAsync(import)).Should().BeTrue();
+			(await repository.MarkSavedAsync(import.InboundEmailReceiptId, 700, 0, Base.AddDays(-8))).Should().BeTrue();
+			(await repository.PurgeReceivedBeforeAsync(Base.AddDays(-7))).Should().Be(1);
+			(await repository.GetByIdAsync(import.InboundEmailReceiptId)).EntityId.Should().Be(700);
 
 			(await Repository().GetByIdAsync(old.InboundEmailReceiptId)).Should().BeNull();
 			(await Repository().GetByIdAsync(young.InboundEmailReceiptId)).Should().NotBeNull();

@@ -93,7 +93,8 @@ namespace Resgrid.Model
 		ApiUnitStatus = 7,
 		ApiPersonStatus = 8,
 		ApiPersonStaffing = 9,
-		ApiCallNote = 10
+		ApiCallNote = 10,
+		ApiEidoImport = 11
 	}
 
 	public enum InboundEmailReceiptStates

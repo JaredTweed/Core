@@ -133,8 +133,9 @@ namespace Resgrid.Repositories.DataRepository
 		public Task<int> PurgeReceivedBeforeAsync(DateTime before, CancellationToken cancellationToken = default)
 		{
 			return ExecuteAsync(
-				$"DELETE FROM {Tbl(Table)} WHERE {Col("ReceivedOn")} < {P}Before",
-				new { Before = DatabaseTimestamp(before) },
+				$"DELETE FROM {Tbl(Table)} WHERE {Col("ReceivedOn")} < {P}Before " +
+				$"AND ({Col("Kind")} <> {P}EidoImport OR {Col("EntityId")} IS NULL)",
+				new { Before = DatabaseTimestamp(before), EidoImport = (int)InboundEmailKinds.ApiEidoImport },
 				cancellationToken);
 		}
 	}

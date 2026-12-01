@@ -1402,7 +1402,8 @@ namespace Resgrid.Web.Areas.User.Controllers
 				call.Name = model.Call.Name;
 				call.Priority = (int)model.CallPriority;
 				call.IsCritical = model.Call.IsCritical;
-				call.CallSource = (int)CallSources.User;
+				if (call.CallSource != (int)CallSources.Eido)
+					call.CallSource = (int)CallSources.User;
 				call.Public = model.Call.Public;
 
 				// With no call types the form carries the stored type in a hidden input; it is only a choice with types.

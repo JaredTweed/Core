@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.IO;
+using System.Text.Json;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,6 +12,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using NUnit.Framework;
+using Resgrid.Config;
 using Resgrid.Model;
 using Resgrid.Model.Events;
 using Resgrid.Model.Identity;
@@ -18,6 +21,7 @@ using Resgrid.Model.Queue;
 using Resgrid.Model.Services;
 using Resgrid.Services;
 using Resgrid.Tests.Mocks;
+using Resgrid.Web.Services.ApplicationCore.Ng911;
 using Resgrid.Web.Services.Controllers.v4;
 using Resgrid.Web.Services.Models.v4.Calls;
 using Resgrid.Web.ServicesCore.Helpers;
@@ -32,7 +36,7 @@ namespace Resgrid.Tests.Web.Services
 	/// </summary>
 	[TestFixture]
 	[NonParallelizable]
-	public class CallsControllerSaveCallIdempotencyTests
+	public partial class CallsControllerSaveCallIdempotencyTests
 	{
 		private const int DepartmentId = 10;
 		private const string UserId = "dispatcher-1";
@@ -56,6 +60,10 @@ namespace Resgrid.Tests.Web.Services
 			_receipts = new MockInboundEmailReceiptsRepository();
 
 			_callsService = new Mock<ICallsService>();
+			_callsService.Setup(x => x.GetCallTypesForDepartmentAsync(DepartmentId))
+				.ReturnsAsync(new List<CallType>());
+			_callsService.Setup(x => x.GetActiveCallPrioritiesForDepartmentAsync(DepartmentId, It.IsAny<bool>()))
+				.ReturnsAsync(new List<DepartmentCallPriority> { new() { DepartmentCallPriorityId = 17, IsDefault = true } });
 			_callsService.Setup(x => x.SaveCallAsync(It.IsAny<Call>(), It.IsAny<CancellationToken>()))
 				.ReturnsAsync((Call call, CancellationToken _) =>
 				{
@@ -115,6 +123,7 @@ namespace Resgrid.Tests.Web.Services
 
 			var authorization = new Mock<IAuthorizationService>();
 			authorization.Setup(x => x.CanUserCreateCallAsync(UserId, DepartmentId)).ReturnsAsync(true);
+			authorization.Setup(x => x.CanUserViewCallAsync(UserId, 700)).ReturnsAsync(true);
 
 			var departments = new Mock<IDepartmentsService>();
 			departments.Setup(x => x.GetDepartmentByIdAsync(DepartmentId, It.IsAny<bool>()))
@@ -165,6 +174,40 @@ namespace Resgrid.Tests.Web.Services
 
 		private int CallAddedEvents() =>
 			_events.Invocations.Count(i => i.Method.Name == nameof(IEventAggregator.SendMessage) && i.Arguments[0] is CallAddedEvent);
+
+		[Test]
+		public async Task Eido_import_retries_share_one_pending_call_even_when_the_request_headers_differ()
+		{
+			var originalDepartment = Ng911Config.DepartmentId;
+			try
+			{
+				Ng911Config.DepartmentId = DepartmentId;
+				var call = new Call { CallId = 42, Name = "Structure fire", IncidentNumber = "F42" };
+				var eido = EidoDocument.Write(call, "dispatch.example.org", "cad.example.org", "fire", "FSTRU", DateTimeOffset.UtcNow);
+				var payload = JsonSerializer.SerializeToUtf8Bytes(eido);
+				var first = Controller("unrelated-request-header");
+				first.Request.Body = new MemoryStream(payload);
+				var retry = Controller(null);
+				retry.Request.Body = new MemoryStream(payload);
+
+				// The claims helper follows the last controller's assigned context.
+				var created = await first.ImportEido(CancellationToken.None);
+				await _receipts.PurgeReceivedBeforeAsync(DateTime.UtcNow.AddDays(8));
+				var replay = await retry.ImportEido(CancellationToken.None);
+
+				Id(created).Should().Be("700");
+				Id(replay).Should().Be("700");
+				_saved.Should().ContainSingle().Which.State.Should().Be((int)CallStates.Pending);
+				_saved[0].Priority.Should().Be(17);
+				_saved[0].CallSource.Should().Be((int)CallSources.Eido);
+				CallAddedEvents().Should().Be(0);
+				_broadcasts.Should().Be(0);
+			}
+			finally
+			{
+				Ng911Config.DepartmentId = originalDepartment;
+			}
+		}
 
 		[Test]
 		public async Task A_keyed_call_sent_again_returns_the_first_call_without_saving_or_paging_again()

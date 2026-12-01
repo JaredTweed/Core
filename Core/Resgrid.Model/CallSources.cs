@@ -14,6 +14,9 @@
 		Intake		= 6,
 
 		/// <summary>Created by Enhanced AI voice intake on the department's dedicated number (M0323). Saved pending.</summary>
-		VoiceIntake	= 7
+		VoiceIntake	= 7,
+
+		/// <summary>Imported as a pending call from an Emergency Incident Data Object.</summary>
+		Eido = 8
 	}
 }
